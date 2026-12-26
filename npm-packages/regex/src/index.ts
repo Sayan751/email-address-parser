@@ -15,8 +15,8 @@ const CTEXT_CHAR = `(?:[\\x21-\\x27\\x2A-\\x5B\\x5D-\\x7E]|${NON_ASCII}|${OBS_NO
 // Rust parser allows any ASCII octet after "\" for quoted-pair.
 const QUOTED_PAIR = "\\\\[\\x00-\\x7F]";
 
-// Mirrors parser fws(): WSP+ or WSP* CRLF WSP+, optionally repeated with CRLF WSP+.
-const FWS = `(?:${WSP}+|${WSP}*\\r\\n${WSP}+)(?:\\r\\n${WSP}+)*`;
+// WSP+ and/or folds (CRLF WSP+). Each input matches in one way only.
+const FWS = `(?:${WSP}+(?:\\r\\n${WSP}+)*|(?:\\r\\n${WSP}+)+)`;
 const COMMENT = `\\((?:(?:${FWS})?(?:${CTEXT_CHAR}|${QUOTED_PAIR}|\\((?:${CTEXT_CHAR}|${QUOTED_PAIR})*\\)))*(?:${FWS})?\\)`;
 const CFWS = `(?:${FWS}|(?:(?:(?:${FWS})?${COMMENT})+(?:${FWS})?))`;
 
@@ -38,13 +38,18 @@ const LOCAL_PART_STRICT = `(?:${DOT_ATOM}|${QUOTED_STRING})`;
 const DOMAIN_STRICT = `(?:${DOT_ATOM}|${DOMAIN_LITERAL})`;
 const EMAIL_STRICT = `^${LOCAL_PART_STRICT}@${DOMAIN_STRICT}$`;
 
-const ATOM = `(?:${CFWS})?${ATEXT_CHAR}+(?:${CFWS})?`;
-const WORD = `(?:${ATOM}|${QUOTED_STRING})`;
-const OBS_LOCAL_PART = `(?:${FWS})*${WORD}(?:(?:${CFWS})*\\.(?:${CFWS})*${WORD})*`;
+// Lax mode: any run of comments and folding white space, written
+// so that it can be matched in one way only.
+const CFWS_ANY = `(?:(?:${FWS})?${COMMENT})*(?:${FWS})?`;
+const LAX_WORD = `(?:${ATEXT_CHAR}+|${QUOTED_STRING_CORE})`;
+const OBS_LOCAL_PART = `${CFWS_ANY}${LAX_WORD}${CFWS_ANY}` +
+  `(?:\\.${CFWS_ANY}${LAX_WORD}${CFWS_ANY})*`;
 
 const OBS_DOMAIN_LABEL = `${ATEXT_NO_DASH_CHAR}+`;
 const OBS_DOMAIN = `(?:` +
-  `(?:${CFWS})*${OBS_DOMAIN_LABEL}(?:(?:${CFWS})*(?:\\.|-+)(?:${CFWS})*${OBS_DOMAIN_LABEL})*(?:${FWS})*` +
+  `${CFWS_ANY}${OBS_DOMAIN_LABEL}` +
+  `(?:${CFWS_ANY}(?:\\.|-+)${CFWS_ANY}${OBS_DOMAIN_LABEL})*` +
+  `(?:${FWS})?` +
   `|${DOMAIN_LITERAL}` +
   `)`;
 const EMAIL_LAX = `^${OBS_LOCAL_PART}@${OBS_DOMAIN}$`;

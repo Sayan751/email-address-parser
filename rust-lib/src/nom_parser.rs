@@ -3,6 +3,7 @@ use nom::bytes::complete::tag;
 use nom::combinator::{all_consuming, consumed};
 use nom::error::{Error, ErrorKind};
 use nom::IResult;
+use nom::Parser;
 
 type Res<'a, T> = IResult<&'a str, T>;
 
@@ -10,12 +11,15 @@ const MAX_RECURSION_DEPTH: usize = 128;
 
 // Entry point for `address_single` / `address_single_obs` (SOI/EOI via `all_consuming`).
 pub(crate) fn parse_address<'a>(input: &'a str, is_lax: bool) -> Option<(&'a str, &'a str)> {
-    if let Ok((_, parsed)) = all_consuming(address_spec_strict)(input) {
+    if let Ok((_, parsed)) = all_consuming(address_spec_strict).parse(input) {
         return Some(parsed);
     }
 
     if is_lax {
-        return all_consuming(address_spec_obs)(input).ok().map(|(_, parsed)| parsed);
+        return all_consuming(address_spec_obs)
+            .parse(input)
+            .ok()
+            .map(|(_, parsed)| parsed);
     }
 
     None
@@ -23,38 +27,38 @@ pub(crate) fn parse_address<'a>(input: &'a str, is_lax: bool) -> Option<(&'a str
 
 #[cfg(test)]
 pub(crate) fn test_parse_domain_complete(input: &str) -> bool {
-    all_consuming(domain_strict)(input).is_ok()
+    all_consuming(domain_strict).parse(input).is_ok()
 }
 
 #[cfg(test)]
 pub(crate) fn test_parse_domain_obs(input: &str) -> bool {
-    all_consuming(domain_obs)(input).is_ok()
+    all_consuming(domain_obs).parse(input).is_ok()
 }
 
 #[cfg(test)]
 pub(crate) fn test_parse_local_part_obs(input: &str) -> bool {
-    all_consuming(local_part_obs)(input).is_ok()
+    all_consuming(local_part_obs).parse(input).is_ok()
 }
 
 #[cfg(test)]
 pub(crate) fn test_parse_address_obs(input: &str) -> bool {
-    all_consuming(address_spec_obs)(input).is_ok()
+    all_consuming(address_spec_obs).parse(input).is_ok()
 }
 
 #[cfg(test)]
 pub(crate) fn test_parse_domain_literal(input: &str) -> bool {
-    all_consuming(domain_literal)(input).is_ok()
+    all_consuming(domain_literal).parse(input).is_ok()
 }
 
 #[cfg(test)]
 pub(crate) fn test_parse_local_part_complete(input: &str) -> bool {
-    all_consuming(local_part_strict)(input).is_ok()
+    all_consuming(local_part_strict).parse(input).is_ok()
 }
 
 // `address_spec = local_part "@" domain`
 fn address_spec_strict(input: &str) -> Res<'_, (&str, &str)> {
     let (input, local_part) = local_part_strict(input)?;
-    let (input, _) = tag("@")(input)?;
+    let (input, _) = tag("@").parse(input)?;
     let (input, domain) = domain_strict(input)?;
     Ok((input, (local_part, domain)))
 }
@@ -62,34 +66,34 @@ fn address_spec_strict(input: &str) -> Res<'_, (&str, &str)> {
 // `address_spec_obs = local_part_obs "@" domain_obs`
 fn address_spec_obs(input: &str) -> Res<'_, (&str, &str)> {
     let (input, local_part) = local_part_obs(input)?;
-    let (input, _) = tag("@")(input)?;
+    let (input, _) = tag("@").parse(input)?;
     let (input, domain) = domain_obs(input)?;
     Ok((input, (local_part, domain)))
 }
 
 // `local_part = dot_atom | quoted_string`
 fn local_part_strict(input: &str) -> Res<'_, &str> {
-    alt((dot_atom, quoted_string))(input)
+    alt((dot_atom, quoted_string)).parse(input)
 }
 
 // `domain = dot_atom | domain_literal`
 fn domain_strict(input: &str) -> Res<'_, &str> {
-    alt((dot_atom, domain_literal))(input)
+    alt((dot_atom, domain_literal)).parse(input)
 }
 
 // `local_part_obs = obs_local_part | dot_atom | quoted_string`
 fn local_part_obs(input: &str) -> Res<'_, &str> {
-    alt((obs_local_part, dot_atom, quoted_string))(input)
+    alt((obs_local_part, dot_atom, quoted_string)).parse(input)
 }
 
 // `domain_obs = obs_domain | dot_atom | domain_literal`
 fn domain_obs(input: &str) -> Res<'_, &str> {
-    alt((obs_domain, dot_atom, domain_literal))(input)
+    alt((obs_domain, dot_atom, domain_literal)).parse(input)
 }
 
 // `dot_atom` capture wrapper (used where the grammar captures the full token).
 fn dot_atom(input: &str) -> Res<'_, &str> {
-    let (input, (matched, _)) = consumed(dot_atom_inner)(input)?;
+    let (input, (matched, _)) = consumed(dot_atom_inner).parse(input)?;
     Ok((input, matched))
 }
 
@@ -139,7 +143,7 @@ fn dot_atom_label(input: &str) -> Res<'_, ()> {
 
 // `obs_local_part` capture wrapper.
 fn obs_local_part(input: &str) -> Res<'_, &str> {
-    let (input, (matched, _)) = consumed(obs_local_part_inner)(input)?;
+    let (input, (matched, _)) = consumed(obs_local_part_inner).parse(input)?;
     Ok((input, matched))
 }
 
@@ -169,7 +173,7 @@ fn obs_local_part_inner(input: &str) -> Res<'_, ()> {
 
 // `word = atom | quoted_string`
 fn word(input: &str) -> Res<'_, ()> {
-    alt((atom, quoted_string_unit))(input)
+    alt((atom, quoted_string_unit)).parse(input)
 }
 
 // `atom = CFWS? atext+ CFWS?`
@@ -212,7 +216,7 @@ fn atext_no_dash1(input: &str) -> Res<'_, ()> {
 
 // `obs_domain` capture wrapper.
 fn obs_domain(input: &str) -> Res<'_, &str> {
-    let (input, (matched, _)) = consumed(|i| obs_domain_inner(i, 0))(input)?;
+    let (input, (matched, _)) = consumed(|i| obs_domain_inner(i, 0)).parse(input)?;
     Ok((input, matched))
 }
 
@@ -272,7 +276,7 @@ fn obs_domain_plus(input: &str, depth: usize) -> Res<'_, ()> {
 
 // `quoted_string` capture wrapper.
 fn quoted_string(input: &str) -> Res<'_, &str> {
-    let (input, (matched, _)) = consumed(quoted_string_inner)(input)?;
+    let (input, (matched, _)) = consumed(quoted_string_inner).parse(input)?;
     Ok((input, matched))
 }
 
@@ -288,7 +292,7 @@ fn quoted_string_inner(mut input: &str) -> Res<'_, ()> {
         input = next;
     }
 
-    let (next, _) = tag("\"")(input)?;
+    let (next, _) = tag("\"").parse(input)?;
     input = next;
 
     loop {
@@ -309,7 +313,7 @@ fn quoted_string_inner(mut input: &str) -> Res<'_, ()> {
         input = next;
     }
 
-    let (next, _) = tag("\"")(input)?;
+    let (next, _) = tag("\"").parse(input)?;
     input = next;
 
     if let Ok((next, _)) = cfws(input) {
@@ -321,7 +325,7 @@ fn quoted_string_inner(mut input: &str) -> Res<'_, ()> {
 
 // `qcontent = qtext | quoted_pair`
 fn qcontent(input: &str) -> Res<'_, ()> {
-    alt((qtext, quoted_pair))(input)
+    alt((qtext, quoted_pair)).parse(input)
 }
 
 // `qtext`
@@ -332,7 +336,7 @@ fn qtext(input: &str) -> Res<'_, ()> {
 
 // `domain_literal` capture wrapper.
 fn domain_literal(input: &str) -> Res<'_, &str> {
-    let (input, (matched, _)) = consumed(domain_literal_inner)(input)?;
+    let (input, (matched, _)) = consumed(domain_literal_inner).parse(input)?;
     Ok((input, matched))
 }
 
@@ -342,7 +346,7 @@ fn domain_literal_inner(mut input: &str) -> Res<'_, ()> {
         input = next;
     }
 
-    let (next, _) = tag("[")(input)?;
+    let (next, _) = tag("[").parse(input)?;
     input = next;
 
     loop {
@@ -363,7 +367,7 @@ fn domain_literal_inner(mut input: &str) -> Res<'_, ()> {
         input = next;
     }
 
-    let (next, _) = tag("]")(input)?;
+    let (next, _) = tag("]").parse(input)?;
     input = next;
 
     if let Ok((next, _)) = cfws(input) {
@@ -423,7 +427,7 @@ fn cfws_with_comment(mut input: &str) -> Res<'_, ()> {
 
 // `comment = "(" (FWS? ccontent)* FWS? ")"`
 fn comment(mut input: &str) -> Res<'_, ()> {
-    let (next, _) = tag("(")(input)?;
+    let (next, _) = tag("(").parse(input)?;
     input = next;
 
     loop {
@@ -445,13 +449,13 @@ fn comment(mut input: &str) -> Res<'_, ()> {
         input = next;
     }
 
-    let (next, _) = tag(")")(input)?;
+    let (next, _) = tag(")").parse(input)?;
     Ok((next, ()))
 }
 
 // `ccontent = ctext | quoted_pair | comment`
 fn ccontent(input: &str) -> Res<'_, ()> {
-    alt((ctext, quoted_pair, comment))(input)
+    alt((ctext, quoted_pair, comment)).parse(input)
 }
 
 // `ctext`
@@ -462,7 +466,7 @@ fn ctext(input: &str) -> Res<'_, ()> {
 
 // `quoted_pair` + obsolete quoted-pair allowances (`obs_qp`) via `is_quoted_pair_char`.
 fn quoted_pair(input: &str) -> Res<'_, ()> {
-    let (input, _) = tag("\\")(input)?;
+    let (input, _) = tag("\\").parse(input)?;
     let (input, _) = take_char_if(input, is_quoted_pair_char)?;
     Ok((input, ()))
 }

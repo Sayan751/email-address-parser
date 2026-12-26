@@ -1,3 +1,8 @@
+## 3.0.0-rc.6 (2026-12-26)
+
+* Prevent catastrophic backtracking in the regex-based parser.
+* Update Rust and Node.js dependencies.
+
 ## 3.0.0-rc.3 (2026-03-01)
 
 * adding regex-vbased impl for JS ([2ad1261](https://github.com/Sayan751/email-address-parser/commit/2ad1261))

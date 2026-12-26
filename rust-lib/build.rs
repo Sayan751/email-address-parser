@@ -1,6 +1,6 @@
+use quick_xml::escape::unescape;
 use quick_xml::events::Event;
 use quick_xml::Reader;
-use quick_xml::escape::unescape;
 use std::env;
 use std::fs;
 use std::io::Write;
@@ -221,7 +221,7 @@ generate_is_email_test!{
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(ref e)) => {
                 should_capture = match e.name().as_ref() {
-                    b"address" | b"category" => true,
+                    "address" | "category" => true,
                     _ => false,
                 };
                 if should_capture {
@@ -230,18 +230,18 @@ generate_is_email_test!{
             }
             Ok(Event::Text(e)) => {
                 if should_capture {
-                    let text = e.xml10_content().unwrap();
+                    let text = e.xml10_content();
                     capture.push_str(unescape(text.as_ref()).unwrap().as_ref());
                 }
             }
             Ok(Event::GeneralRef(e)) => {
                 if should_capture {
-                    let entity = format!("&{};", e.xml10_content().unwrap());
+                    let entity = format!("&{};", e.xml10_content());
                     capture.push_str(unescape(&entity).unwrap().as_ref());
                 }
             }
             Ok(Event::End(ref e)) => match e.name().as_ref() {
-                b"address" => {
+                "address" => {
                     email = capture
                         .clone()
                         .replace("\\", "\\\\")
@@ -252,10 +252,10 @@ generate_is_email_test!{
                         .replace("\u{2407}", "\\u{07}")
                         .replace("\u{2409}", "\\u{09}")
                 }
-                b"category" => {
+                "category" => {
                     is_valid = capture != "ISEMAIL_ERR";
                 }
-                b"test" => {
+                "test" => {
                     i += 1;
                     if !ignored_emails.contains(&email.as_str()) {
                         content.push_str(&format!(

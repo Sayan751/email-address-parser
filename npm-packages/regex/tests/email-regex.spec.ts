@@ -2,6 +2,7 @@ import * as assert from "assert";
 import * as fs from "fs";
 import * as path from "path";
 import { describe, it } from "node:test";
+import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "url";
 import {
   DOMAIN_REGEX_LAX,
@@ -359,6 +360,94 @@ describe("email_regex corpus parity", function () {
           assert.strictEqual(`${parsed}`, email, "incorrect display");
           parsed!.free();
         }
+      });
+    }
+  });
+
+  describe("redos regression checks", function () {
+    function assertCompletesFast(operation: () => unknown): void {
+      const start = performance.now();
+      operation();
+      assert.ok(performance.now() - start < 1000, "regex operation took too long");
+    }
+
+    it("strict isValid rejects folding whitespace and comments quickly", function () {
+      const input = "\t\r\n\t()".repeat(27) + "\0";
+      assertCompletesFast(() => assert.strictEqual(EmailAddress.isValid(input), false));
+    });
+
+    it("strict parse rejects folding whitespace and comments quickly", function () {
+      const input = "a@" + "\t\r\n\t()".repeat(27) + "\0";
+      assertCompletesFast(() => assert.strictEqual(EmailAddress.parse(input), undefined));
+    });
+
+    it("lax isValid rejects spaces and NUL quickly", function () {
+      const lax = new ParsingOptions(true);
+      const input = " ".repeat(28) + "\0";
+      assertCompletesFast(() => assert.strictEqual(EmailAddress.isValid(input, lax), false));
+    });
+
+    it("lax isValid rejects comments and NUL quickly", function () {
+      const lax = new ParsingOptions(true);
+      const input = "a" + "()".repeat(24) + "\0";
+      assertCompletesFast(() => assert.strictEqual(EmailAddress.isValid(input, lax), false));
+    });
+
+    const strictLocal = "\t\r\n\t()".repeat(27) + "\0";
+    const strictDomain = `a@${strictLocal}`;
+    const laxWhitespace = " ".repeat(28) + "\0";
+    const laxComments = "a" + "()".repeat(24) + "\0";
+    const laxDomainWhitespace = `a@${laxWhitespace}`;
+    const laxDomainComments = `a@${"()".repeat(24)}\0`;
+    const regexCases: Array<{ name: string; regex: RegExp; input: string }> = [
+      { name: "strict email local payload", regex: EMAIL_REGEX_STRICT, input: strictLocal },
+      { name: "strict email domain payload", regex: EMAIL_REGEX_STRICT, input: strictDomain },
+      { name: "strict local-part payload", regex: LOCAL_PART_REGEX_STRICT, input: strictLocal },
+      { name: "strict domain payload", regex: DOMAIN_REGEX_STRICT, input: strictLocal },
+      { name: "lax email whitespace payload", regex: EMAIL_REGEX_LAX, input: laxWhitespace },
+      { name: "lax email comment payload", regex: EMAIL_REGEX_LAX, input: laxComments },
+      { name: "lax email domain whitespace payload", regex: EMAIL_REGEX_LAX, input: laxDomainWhitespace },
+      { name: "lax email domain comment payload", regex: EMAIL_REGEX_LAX, input: laxDomainComments },
+      { name: "lax local-part whitespace payload", regex: LOCAL_PART_REGEX_LAX, input: laxWhitespace },
+      { name: "lax local-part comment payload", regex: LOCAL_PART_REGEX_LAX, input: laxComments },
+      { name: "lax domain whitespace payload", regex: DOMAIN_REGEX_LAX, input: laxWhitespace },
+      {
+        name: "lax domain comment payload",
+        regex: DOMAIN_REGEX_LAX,
+        input: laxDomainComments.slice(laxDomainComments.indexOf("@") + 1),
+      },
+    ];
+
+    for (const { name, regex, input } of regexCases) {
+      it(`${name} is rejected quickly by its exported regex`, function () {
+        assertCompletesFast(() => assert.strictEqual(regex.test(input), false));
+      });
+    }
+
+    const laxParseCases = [
+      { name: "local whitespace", input: laxWhitespace },
+      { name: "local comments", input: laxComments },
+      { name: "domain whitespace", input: laxDomainWhitespace },
+      { name: "domain comments", input: laxDomainComments },
+    ];
+    const laxParseHelpers = [
+      {
+        name: "EmailAddress.parse",
+        parse: (input: string) => EmailAddress.parse(input, new ParsingOptions(true)),
+        expected: undefined,
+      },
+      { name: "parseEmail", parse: (input: string) => parseEmail(input, true), expected: null },
+    ];
+
+    for (const { name: caseName, input } of laxParseCases) {
+      for (const { name, parse, expected } of laxParseHelpers) {
+        it(`lax ${name} rejects ${caseName} payload quickly`, function () {
+          assertCompletesFast(() => assert.strictEqual(parse(input), expected));
+        });
+      }
+
+      it(`lax isValidEmail rejects ${caseName} payload quickly`, function () {
+        assertCompletesFast(() => assert.strictEqual(isValidEmail(input, true), false));
       });
     }
   });
